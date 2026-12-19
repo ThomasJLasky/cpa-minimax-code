@@ -13,7 +13,7 @@ A native [CLIProxyAPI](https://github.com/router-for-me/CLIProxyAPI) plugin that
 
 ## 它解决什么
 
-MiniMax Code 的订阅额度不在开放平台 API Key 上，而在**账号级积分池**里（签到积分就进这里）。想把它给 Claude Code、Cline 这类工具用，通常得跑一个本地反代 —— 多一个进程、多一份凭据、多一处故障点。
+MiniMax Code 账号可以同时拥有套餐额度和签到积分。想把它给 Claude Code、Cline 这类工具用，通常得跑一个本地反代 —— 多一个进程、多一份凭据、多一处故障点。
 
 这个插件把整件事搬进 CPA：
 
@@ -31,7 +31,7 @@ MiniMax Code 的订阅额度不在开放平台 API Key 上，而在**账号级�
 - **设备码登录**：OAuth 2.0 + PKCE（`client_id=mcode-public`），面板里点一下就能加账号，不依赖本机装没装 Code 客户端。
 - **自动续期**：access token 1 小时过期、refresh token 每次轮换。插件只实现 `auth.refresh`，由宿主按 `NextRefreshAfter` 调度并持久化新凭证。注意宿主只给内置 provider 配了续期提前量，插件必须在 `AuthData.Metadata` 里同时给出 `refresh_interval_seconds`、`expires_at`、`refresh_token`，否则 auto-refresh 循环根本不会调度（详见 `auth.go:buildAuthData`）。
 - **单账号不被冷却摘掉**：`Metadata.disable_cooling=true`。本插件只有一个账号，凭据一旦被判不可用就从轮询池摘掉，请求 15ms 内直接 503 `auth_unavailable`、根本进不到插件，也就没法靠「请求顺带触发就地续期」恢复，只能等宿主的下一次刷新 tick。实测同一场景（把 `expires_at` 写成过去值）：不带该开关 → 503 持续 6 分半、期间零重试；带上 → 几秒内就地续期、请求 200。代价是上游 429/5xx 时这个凭据不会被冷却摘掉，会被持续重试。
-- **额度查询**：`quota_provider` 读 `credit/details`，汇总成「剩余 / 已消耗 / 累计 / 批次 / 7 天内过期」。
+- **额度查询**：CPA 和 Oh My CPA 额度卡片显示个人套餐档位、5 小时和每周剩余额度及重置时间，积分余额独立显示。
 - **每日签到**：后台协程在北京时间 10:00 后自动领取，claim 幂等；也能在控制台页手动点。
 - **错误分类**：上游 400/401/402/403/429/529 映射成 Anthropic 的 `error.type`，流式下发 `event: error`；只有 401 例外，走 `host.stream.close` 的错误通道，好让宿主识别成凭据问题、就地续期后重试。
 - **零第三方依赖**：只用标准库 + cgo，`go.mod` 两行。
@@ -131,6 +131,12 @@ curl http://127.0.0.1:8317/v1/messages \
 
 ## 额度与签到
 
+在 CPA 或 Oh My CPA 刷新账号额度时，插件通过 OAuth 查询个人工作区的 M Plan 或 Token Plan 档位。共享文本额度取自 `general`，`5h` 和 `weekly` 两个窗口的重置时间由服务端的剩余毫秒数换算。缺失的窗口会省略。
+
+积分进度表示未过期批次的剩余积分占发放量的比例。每次读取最多 100 批，若明细条数与总数不符，则省略积分，避免低估余额。套餐和积分独立查询，任一项失败时仍保留另一项。
+
+内置控制台和状态 JSON 允许匿名访问，只展示首个启用账号的积分，不公开套餐信息。
+
 控制台页：`http://127.0.0.1:8317/v0/resource/plugins/minimax-code/console`
 （积分卡片 + 立即签到 + 模型清单，纯静态，不含凭证）
 
@@ -192,7 +198,8 @@ curl "http://127.0.0.1:8317/v0/resource/plugins/minimax-code/status"
 | 设备码 | `POST https://account.minimax.cn/oauth2/device/code` |
 | 换 token | `POST https://account.minimax.cn/oauth2/token`（device_code / refresh_token） |
 | 对话 | `POST https://agent.minimax.cn/mavis/api/v1/llm/v1/messages`（**Anthropic Messages**） |
-| 积分 | `GET https://agent.minimax.cn/minimax-cloud/api/v1/credit/details` |
+| 积分 | `GET https://agent.minimax.cn/minimax-cloud/api/v1/credit/details?page_size=100` |
+| 套餐 | `GET https://www.minimaxi.com/v1/api/openplatform/coding_plan/remains?business=Agent&device_platform=desktop`（国际站使用 `platform.minimax.io`） |
 | 签到 | `POST https://agent.minimax.cn/minimax-cloud/api/v1/signin/claim`（`x-signature` + `yy` + `timezone_id`） |
 
 请求头必须是 Code 客户端的形状：

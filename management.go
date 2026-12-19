@@ -95,28 +95,16 @@ func buildStatus(ctx context.Context) []byte {
 			quota["error"] = errLoad.Error()
 		} else {
 			callCtx, cancel := context.WithTimeout(ctx, 15*time.Second)
-			details, errFetch := fetchCreditDetails(callCtx, st)
+			credits, errFetch := fetchCredits(callCtx, st)
 			cancel()
 			if errFetch != nil {
 				quota["error"] = errFetch.Error()
 			} else {
-				var remaining, consumed float64
-				var nextExpire time.Time
-				for _, item := range details.Details {
-					remaining += parseAmount(item.RemainingAmount)
-					consumed += parseAmount(item.ConsumedAmount)
-					if item.ExpireAtMS > 0 {
-						exp := time.UnixMilli(item.ExpireAtMS)
-						if nextExpire.IsZero() || exp.Before(nextExpire) {
-							nextExpire = exp
-						}
-					}
-				}
-				quota["remaining"] = remaining
-				quota["consumed"] = consumed
-				quota["batches"] = len(details.Details)
-				if !nextExpire.IsZero() {
-					quota["next_expire"] = nextExpire.Format("2006-01-02 15:04")
+				quota["remaining"] = credits.Remaining
+				quota["consumed"] = credits.Consumed
+				quota["batches"] = credits.Batches
+				if credits.NextExpire != "" {
+					quota["next_expire"] = credits.NextExpire
 				}
 			}
 		}
@@ -201,7 +189,7 @@ function load(){
     const q=d.quota||{};
     let html='';
     if(q.error){ html=card('积分','—')+'<div class="card" style="flex:1"><div class="k">状态</div><div class="v" style="font-size:13px;font-weight:400;color:#a32d2d">'+q.error+'</div></div>'; }
-    else{ html=card('积分余额',q.remaining||0,'分')+card('已消耗',q.consumed||0,'分')+card('批次',q.batches||0)+(q.next_expire?card('最近到期',q.next_expire):''); }
+    else{ html=card('积分余额',q.remaining??'—','分')+card('已消耗',q.consumed??'—','分')+card('批次',q.batches??'—')+(q.next_expire?card('最近到期',q.next_expire):''); }
     document.getElementById('cards').innerHTML=html;
     document.getElementById('rows').innerHTML=d.models.map(m=>
       '<tr><td><code>'+m.ID+'</code></td><td>'+m.Name+'</td><td>'+m.ContextLength+'</td><td>'+m.MaxCompletionTokens+'</td></tr>').join('');
