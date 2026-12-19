@@ -16,10 +16,12 @@ type modelSpec struct {
 // 客户端 id 统一用 mm- 前缀，避开 workbuddy 已有的 minimax-m3 / minimax-m2.7 同名模型
 // （宿主按 id 去重，priority 高的胜出，我们的 55 会被 100 完全遮住）。
 //
-// Context/MaxOut 取自 models.dev 目录（MiniMax Code 客户端自己读的那份，
+// M2、M3 系列的 Context/MaxOut 取自 models.dev 目录（MiniMax Code 客户端自己读的那份，
 // ~/.minimax/cache/models-dev-catalog.json），并且都低于 mavis 实测的
 // max_tokens 硬上限（M3 家族 524288、M2.x 196608），所以声明值一定可用。
 var modelSpecs = []modelSpec{
+	{ID: "mm-m4", Upstream: "MiniMax-M4", Display: "MiniMax M4", Context: 1000000, MaxOut: 262144},
+	{ID: "mm-deepseek-flash", Upstream: "DeepSeek-Flash", Display: "DeepSeek Flash", Context: 1000000, MaxOut: 393216},
 	{ID: "mm-m3.1-flash", Upstream: "MiniMax-M3.1-Flash", Display: "MiniMax M3.1 Flash", Context: 1000000, MaxOut: 512000},
 	{ID: "mm-m3", Upstream: "MiniMax-M3", Display: "MiniMax M3", Context: 1000000, MaxOut: 512000},
 	{ID: "mm-m2.7", Upstream: "MiniMax-M2.7", Display: "MiniMax M2.7", Context: 204800, MaxOut: 131072},
@@ -71,7 +73,7 @@ func upstreamForPayload(payload []byte, requested string) string {
 	return upstreamModel(model)
 }
 
-// rewriteModel 把客户端 id 换成上游 model 名。mavis 只认 MiniMax-M*。
+// rewriteModel 把客户端 id 换成上游 model 名。
 func rewriteModel(payload []byte, requested string) []byte {
 	if len(payload) == 0 {
 		return payload
@@ -124,4 +126,3 @@ func restoreModelChunk(chunk []byte, clientModel string) []byte {
 	to := []byte(`"model":"` + clientModel + `"`)
 	return bytes.ReplaceAll(chunk, from, to)
 }
-

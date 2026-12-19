@@ -84,12 +84,17 @@ grep "minimax-code" "$CPA_HOME/cliproxyapi.log" | tail -3
 
 | 客户端 ID | 上游 model | 上下文 | 最大输出 |
 |---|---|---|---|
+| `mm-m4` | `MiniMax-M4` | 1,000,000 | 262,144 |
+| `mm-deepseek-flash` | `DeepSeek-Flash` | 1,000,000 | 393,216 |
 | `mm-m3.1-flash` | `MiniMax-M3.1-Flash` | 1,000,000 | 512,000 |
 | `mm-m3` | `MiniMax-M3` | 1,000,000 | 512,000 |
 | `mm-m2.7` | `MiniMax-M2.7` | 204,800 | 131,072 |
 | `mm-m2.7-highspeed` | `MiniMax-M2.7-highspeed` | 204,800 | 131,072 |
 
-> 上下文/输出取自 MiniMax Code 客户端自己加载的 models.dev 目录
+M4 和 DeepSeek Flash 的上下文与输出上限按 models.dev 的 `minimax-cn-coding-plan` 目录填写。
+官方说明见 [MiniMax 文本模型列表](https://platform.minimaxi.com/docs/guides/text-models-matrix) 和 [DeepSeek 对话补全接口](https://api-docs.deepseek.com/zh-cn/api/create-chat-completion/)。
+
+> M2、M3 系列的上下文/输出取自 MiniMax Code 客户端自己加载的 models.dev 目录
 > （`~/.minimax/cache/models-dev-catalog.json`），并且都低于 mavis 实测的 `max_tokens`
 > 硬上限（M3 家族 524288、M2.x 196608），所以声明值一定可用。上游没有可查的模型清单接口
 > （`/mavis/api/v1/llm/v1/models` 返回 `direct_route_not_configured`），要核对只能拿
